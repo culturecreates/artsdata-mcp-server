@@ -14,6 +14,10 @@
       "format": "uri",
       "description": "URI representing the entity."
     },
+    "language": {
+      "type": "string",
+      "description": "Language requested for language-tagged literals. A literal in another language is a fallback (marked fallback: true); literals in other languages are omitted."
+    },
     "types": {
       "type": "array",
       "items": {
@@ -204,6 +208,10 @@
         "language": {
           "type": "string",
           "description": "BCP 47 language tag (e.g., 'en', 'fr')."
+        },
+        "fallback": {
+          "type": "boolean",
+          "description": "True when no literal exists in the requested language and this one, in another language, is returned instead."
         }
       },
       "additionalProperties": false

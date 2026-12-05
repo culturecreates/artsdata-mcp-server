@@ -9,6 +9,15 @@
       "type": "string",
       "format": "uri",
       "description": "The Artsdata entity URI."
+    },
+    "language": {
+      "type": "string",
+      "enum": [
+        "en",
+        "fr"
+      ],
+      "default": "en",
+      "description": "Language for language-tagged literals (name, description...). Each property is returned in this language only, or in another language (marked fallback) when none exists in it."
     }
   },
   "required": [

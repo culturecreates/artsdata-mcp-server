@@ -140,11 +140,19 @@ type.
 
 Retrieve full details for a single entity, given its Artsdata URI.
 
+Language-tagged properties (`name`, `alternate_names`, `description`,
+`disambiguatingDescription`) are returned in the requested `language` only. When a
+property has no literal in that language, its untagged literals are returned, and failing
+those, the literals of another language, each marked `"fallback": true`. Literals in other
+languages are omitted, so a missing language tag is not missing data: use `sparql_query` to
+see every language of a literal.
+
 **Input**
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
 | `uri` | string (URI) | Yes | The Artsdata entity URI. |
+| `language` | string (`en` \| `fr`) | No (default `en`) | Language for language-tagged literals, with fallback to another language when none exists in it. |
 
 **Output**
 
@@ -152,8 +160,9 @@ Retrieve full details for a single entity, given its Artsdata URI.
 {
   "id": "string",
   "uri": "uri",
+  "language": "en|fr",
   "types": [ { "uri": "uri", "label": "string" } ],
-  "name": [ { "value": "string", "language": "en|fr" } ],
+  "name": [ { "value": "string", "language": "en|fr", "fallback": true } ],
   "alternate_names": [ { "value": "string", "language": "en|fr" } ],
   "description": [ { "value": "string", "language": "en|fr" } ],
   "main_entity_of_page": "uri",
@@ -173,7 +182,8 @@ Retrieve full details for a single entity, given its Artsdata URI.
 {
   "name": "get_entity",
   "arguments": {
-    "uri": "https://kg.artsdata.ca/resource/K11-70"
+    "uri": "https://kg.artsdata.ca/resource/K5-539",
+    "language": "en"
   }
 }
 ```
@@ -182,13 +192,13 @@ Retrieve full details for a single entity, given its Artsdata URI.
 
 ```json
 {
-  "id": "K11-70",
-  "uri": "http://kg.artsdata.ca/resource/K11-70",
-  "name": [
-    { "value": "Klondike Institute of Art & Culture", "language": "en" },
-    { "value": "Klondike Institute of Art & Culture" },
-    { "value": "Klondike Institute of Art & Culture", "language": "fr" }
-  ]
+  "id": "K5-539",
+  "uri": "http://kg.artsdata.ca/resource/K5-539",
+  "name": [{ "value": "Louise Lemire", "language": "en" }],
+  "description": [
+    { "value": "<p>Sculpteure sur pierre, elle poursuit sa pratique spatiale à l’Atelier 213…</p>", "language": "fr", "fallback": true }
+  ],
+  "language": "en"
 }
 ```
 

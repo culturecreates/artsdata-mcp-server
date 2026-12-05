@@ -68,7 +68,7 @@ class McpSearchEntitiesFlowTest < ActionDispatch::IntegrationTest
       :get_entity_by_extend_service,
       [fixture_entity],
       [],
-      ids: [searched_uri.split("/").last]
+      ids: [searched_uri.split("/").last], lang: "en"
     )
     mock_client.expect(:entity_sources, [], [Object])
 
