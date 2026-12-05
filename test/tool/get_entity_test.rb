@@ -82,7 +82,7 @@ class GetEntityTest < ActiveSupport::TestCase
 
   test "call returns the entity as structured content and as matching JSON text content" do
     mock_client = Minitest::Mock.new
-    mock_client.expect(:get_entity_by_extend_service, [FORMATTED_ENTITY], [], ids: [ENTITY_ID])
+    mock_client.expect(:get_entity_by_extend_service, [FORMATTED_ENTITY], [], ids: [ENTITY_ID], lang: "en")
     mock_client.expect(:entity_sources, [], [Object])
 
     response = ArtsdataClient.stub(:new, mock_client) do
@@ -90,8 +90,9 @@ class GetEntityTest < ActiveSupport::TestCase
     end
     mock_client.verify
 
-    assert_equal FORMATTED_ENTITY, response.structured_content
-    assert_equal FORMATTED_ENTITY, JSON.parse(response.content.first[:text]),
+    expected = FORMATTED_ENTITY.merge("language" => "en")
+    assert_equal expected, response.structured_content
+    assert_equal expected, JSON.parse(response.content.first[:text]),
                  "the text content should be the JSON serialization of the structured content"
   end
 
@@ -160,25 +161,96 @@ class GetEntityTest < ActiveSupport::TestCase
     refute JSON.parse(response.content.first[:text]).key?("sources")
   end
 
+  test "call defaults to English, sends it to the extend service and echoes it in the response" do
+    captured = {}
+    response = call_get_entity_with_stubbed_reconciliation(extend_response: EXTEND_RESPONSE, captured: captured)
+
+    assert_equal "en", captured[:lang]
+    wire_response = JSON.parse(response.content.first[:text])
+    assert_equal "en", wire_response.fetch("language")
+    assert_equal [{ "value" => "Test Organization", "language" => "en" }], wire_response.fetch("name"),
+                 "a literal in the requested language is not a fallback"
+  end
+
+  test "call marks literals in another language than the requested one as fallbacks" do
+    captured = {}
+    response = call_get_entity_with_stubbed_reconciliation(
+      extend_response: EXTEND_RESPONSE, captured: captured, language: "fr"
+    )
+
+    assert_equal "fr", captured[:lang]
+    wire_response = JSON.parse(response.content.first[:text])
+    assert_equal "fr", wire_response.fetch("language")
+    assert_equal [{ "value" => "Test Organization", "language" => "en", "fallback" => true }],
+                 wire_response.fetch("name")
+    assert_equal [{ "value" => "A test organization", "language" => "en", "fallback" => true }],
+                 wire_response.fetch("disambiguatingDescription")
+
+    errors = JSONSchemer.schema(RESPONSE_SCHEMA_PATH).validate(wire_response).to_a
+    assert_empty errors, "response schema validation errors: #{errors.map { |e| e['error'] }.join('; ')}"
+  end
+
+  test "call does not mark untagged literals as fallbacks" do
+    untagged = JSON.parse(JSON.generate(EXTEND_RESPONSE))
+    untagged["rows"][0]["properties"][0]["values"] = [{ "str" => "Test Organization" }]
+    response = call_get_entity_with_stubbed_reconciliation(extend_response: untagged, language: "fr")
+
+    assert_equal [{ "value" => "Test Organization" }], JSON.parse(response.content.first[:text]).fetch("name")
+  end
+
+  test "call keeps only the requested language when a property has several" do
+    multilingual = JSON.parse(JSON.generate(EXTEND_RESPONSE))
+    multilingual["rows"][0]["properties"][0]["values"] = [
+      { "str" => "Test Organization", "lang" => "en" },
+      { "str" => "Test Organization" },
+      { "str" => "Organisation test", "lang" => "fr" }
+    ]
+
+    fr = call_get_entity_with_stubbed_reconciliation(extend_response: multilingual, language: "fr")
+    assert_equal [{ "value" => "Organisation test", "language" => "fr" }],
+                 JSON.parse(fr.content.first[:text]).fetch("name")
+
+    en = call_get_entity_with_stubbed_reconciliation(extend_response: multilingual, language: "en")
+    assert_equal [{ "value" => "Test Organization", "language" => "en" }],
+                 JSON.parse(en.content.first[:text]).fetch("name")
+  end
+
+  test "call prefers an untagged literal over a fallback language" do
+    mixed = JSON.parse(JSON.generate(EXTEND_RESPONSE))
+    mixed["rows"][0]["properties"][0]["values"] = [
+      { "str" => "Test Organization", "lang" => "en" },
+      { "str" => "Test Organization" }
+    ]
+    response = call_get_entity_with_stubbed_reconciliation(extend_response: mixed, language: "fr")
+
+    assert_equal [{ "value" => "Test Organization" }], JSON.parse(response.content.first[:text]).fetch("name")
+  end
+
+  test "description explains language selection and fallback" do
+    assert_includes GetEntity.description, "fallback"
+    assert_includes GetEntity.description, "sparql_query"
+  end
+
   private
 
   # Stubs execute_reconciliation_query on a real ArtsdataClient instance (and makes
   # ArtsdataClient.new return that instance), so GetEntity.call exercises the real client
   # implementation end to end, with only the network call replaced by canned data. Anything
   # passed to the reconciliation service is recorded in `captured`.
-  def call_get_entity_with_stubbed_reconciliation(extend_response:, captured: {}, sources: [])
+  def call_get_entity_with_stubbed_reconciliation(extend_response:, captured: {}, sources: [], language: nil)
     real_client = ArtsdataClient.new
     real_client.define_singleton_method(:entity_sources) { |_uri| sources }
 
     record_and_respond = lambda do |payload, **options|
       captured[:payload] = payload
       captured[:route] = options[:route]
+      captured[:lang] = options[:lang]
       extend_response
     end
 
     real_client.stub(:execute_reconciliation_query, record_and_respond) do
       ArtsdataClient.stub(:new, real_client) do
-        GetEntity.call(uri: ENTITY_URI)
+        language ? GetEntity.call(uri: ENTITY_URI, language: language) : GetEntity.call(uri: ENTITY_URI)
       end
     end
   end

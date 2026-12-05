@@ -58,8 +58,24 @@ class ArtsdataClient
     format_search_results(body.fetch("results", []))
   end
 
-  def format_get_entity_results(input_data)
-    parse_loc_str = ->(vals) { vals.map { |v| { "value" => v["str"] || "" }.tap { |h| h["language"] = v["lang"] if v["lang"] } } }
+  # `lang` is the requested language. Each language-tagged property keeps only the literals in that language;
+  # failing those, its untagged literals; failing those, the literals of one other language, marked as fallbacks.
+  def format_get_entity_results(input_data, lang: nil)
+    parse_loc_str = lambda do |vals|
+      if lang
+        vals = vals.select { |v| v["lang"] == lang }.presence ||
+               vals.reject { |v| v["lang"] }.presence ||
+               vals.select { |v| v["lang"] == vals.first["lang"] }
+      end
+      vals.map do |v|
+        { "value" => v["str"] || "" }.tap do |h|
+          next unless v["lang"]
+
+          h["language"] = v["lang"]
+          h["fallback"] = true if lang && v["lang"] != lang
+        end
+      end
+    end
     extract_val   = ->(vals) { vals.filter_map { |v| v["str"] || v["id"] } }
     # The extend service trims the Artsdata namespace from hasEventTypeConcept values
     # (e.g. "MusicPerformance"); the MCP server returns them as full concept URIs.
@@ -178,7 +194,9 @@ class ArtsdataClient
     end
   end
 
-  def get_entity_by_extend_service(ids:)
+  # With `lang`, language-tagged properties are narrowed to that language (see format_get_entity_results);
+  # without it, every literal the extend service returns is kept, as search_events expects.
+  def get_entity_by_extend_service(ids:, lang: nil)
 
     payload = {
       "ids": ids,
@@ -201,17 +219,17 @@ class ArtsdataClient
       ]
     }
 
-    body = execute_reconciliation_query(payload, route: 'extend')
+    body = execute_reconciliation_query(payload, lang: lang || "en", route: 'extend')
     rows = body.fetch("rows", [])
 
     # The extend service sporadically returns null for some ids. Ask once more for just those.
     missing_ids = ids.zip(rows).filter_map { |id, row| id if row.nil? }
     if missing_ids.any?
-      retried = execute_reconciliation_query(payload.merge("ids": missing_ids), route: 'extend').fetch("rows", [])
+      retried = execute_reconciliation_query(payload.merge("ids": missing_ids), lang: lang || "en", route: 'extend').fetch("rows", [])
       rows = rows.compact + retried
     end
 
-    format_get_entity_results(rows)
+    format_get_entity_results(rows, lang: lang)
   end
 
 

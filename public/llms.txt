@@ -27,10 +27,11 @@ Output
 
 ### get_entity
 
-Tool to get entities details from Artsdata Knowledge Graph by entity URI. Entity URIs end in the Artsdata ID (K\d+-\d+, e.g. K12-345); cite it with the entity name. The result's `sources` lists the datasets the entity was built from: name them when you answer about the entity, linking `url` when present, else by `name`.
+Tool to get entities details from Artsdata Knowledge Graph by entity URI. Language-tagged properties (name, description...) are returned in the requested `language` only, or, when none exists in it, in another language marked `fallback: true`. Literals in other languages are omitted, so a missing language tag is not missing data; use sparql_query to see every language of a literal. Entity URIs end in the Artsdata ID (K\d+-\d+, e.g. K12-345); cite it with the entity name. The result's `sources` lists the datasets the entity was built from: name them when you answer about the entity, linking `url` when present, else by `name`.
 
 Input parameters
 - uri (string, required): The Artsdata entity URI.
+- language (string, optional, default en, enum en|fr): Language for language-tagged literals (name, description...). Each property is returned in this language only, or in another language (marked fallback) when none exists in it.
 
 Output
 - GetEntityResponse - Response schema for the get_entity tool.
