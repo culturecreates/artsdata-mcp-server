@@ -361,6 +361,81 @@ Guard rails:
 
 An `ASK` query returns `{ "head": {}, "boolean": true }`.
 
+### Auditing property changes
+
+Use `sparql_query` to answer questions such as "which event properties changed
+in the last 24 hours?". CORE contains current assertions; the historical
+RDF-star annotations are in `http://kg.artsdata.ca/logs`. Do not require
+the annotated triple to still exist in CORE: that would miss deletions.
+
+First identify recently modified events using their metadata resources:
+
+```sparql
+PREFIX schema: <http://schema.org/>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+SELECT DISTINCT ?event ?name ?modified WHERE {
+  GRAPH <http://kg.artsdata.ca/core> {
+    ?metadata schema:about ?event ; schema:dateModified ?modified .
+    FILTER(?modified >= NOW() - "P1D"^^xsd:dayTimeDuration)
+    ?event a schema:Event ; schema:name ?name .
+  }
+}
+ORDER BY DESC(?modified)
+LIMIT 100
+```
+
+For each event (or a bounded batch using VALUES), query the logs graph for
+generated and invalidated assertions. Refresh activity IRIs follow the
+observed convention `{event URI}_refresh_{timestamp}`. For example:
+
+```sparql
+PREFIX prov: <http://www.w3.org/ns/prov#>
+SELECT ?property ?value ?operation WHERE {
+  GRAPH <http://kg.artsdata.ca/logs> {
+    << <http://kg.artsdata.ca/resource/K23-12290>
+       ?property ?value >> ?operation
+       <http://kg.artsdata.ca/resource/K23-12290_refresh_2026-12-13T15:59:10+00:00> .
+    VALUES ?operation { prov:wasGeneratedBy prov:wasInvalidatedBy }
+  }
+}
+LIMIT 100
+```
+
+To discover activities rather than assume the exact timestamp, use the
+following pattern with a known event URI:
+
+```sparql
+PREFIX prov: <http://www.w3.org/ns/prov#>
+SELECT ?property ?value ?operation ?activity WHERE {
+  GRAPH <http://kg.artsdata.ca/logs> {
+    << <http://kg.artsdata.ca/resource/K23-12290>
+       ?property ?value >> ?operation ?activity .
+    VALUES ?operation { prov:wasGeneratedBy prov:wasInvalidatedBy }
+  }
+}
+LIMIT 100
+```
+
+Filter the returned refresh activity timestamps to the requested interval
+(including timezone offsets); do not assume every historical annotation is
+recent. For large result sets use bounded batches and pagination. Avoid
+unrestricted named-graph scans, which may time out.
+
+Interpret `prov:wasGeneratedBy` as an added assertion and
+`prov:wasInvalidatedBy` as a removed assertion. Group by event, activity and
+predicate to identify replacements (both operations), additions and
+deletions. Current CORE annotations alone are not a complete change history.
+Blank-node values (e.g. images) may require inspecting nested assertions
+before concluding that the underlying image URL changed.
+
+**Verified example (2026-12-13):** K23-12290 had one invalidated
+`schema:superEvent` assertion pointing to
+`http://kg.footlight.io/resource/co-motion-ca_simon-gouache-pour-linstant`
+and no generated assertion in that refresh. A bounded audit of 28 recently
+modified events returned this deletion and 27 generated `schema:image`
+assertions. This is an illustrative historical result, not a permanent
+fixture or a guarantee of current data.
+
 ## See also
 
 - [Model Context Protocol specification](https://modelcontextprotocol.io)
