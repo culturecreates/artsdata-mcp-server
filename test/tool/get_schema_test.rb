@@ -29,6 +29,15 @@ class GetSchemaTest < ActiveSupport::TestCase
     assert_includes convention, "FILTER NOT EXISTS { ?e a schema:EventSeries }"
   end
 
+  test "conventions explain where minting and modified dates are stored" do
+    convention = DIGEST["conventions"].find { |c| c.include?("Minting and modified dates") }
+
+    refute_nil convention, "get_schema should explain where minting and modified dates are stored"
+    assert_includes convention, "prov:generatedAtTime"
+    assert_includes convention, "schema:dateModified"
+    assert_includes convention, "schema:dateCreated is not used"
+  end
+
   test "call returns the schema digest as structured content and as matching JSON text" do
     response = ArtsdataSchema.stub(:digest, DIGEST) { GetSchema.call }
 

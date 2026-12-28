@@ -46,6 +46,11 @@ class ArtsdataSchema
       "performances. A series and its first performance often share a name, venue and start date and look like " \
       "duplicates. For one row per performance add FILTER NOT EXISTS { ?e a schema:EventSeries }; do not assume " \
       "all events are in a schema:EventSeries because Artsdata rarely mints schema:EventSeries.",
+    "Minting and modified dates: each minted entity has a metadata resource whose URI is the entity URI " \
+      "followed by _dataset, pointing to the entity with schema:about. Its prov:generatedAtTime is the minting " \
+      "date and its schema:dateModified is the last-modified date. Neither is on the entity itself, and " \
+      "schema:dateCreated is not used for minted entities. Example: ?metadata schema:about ?entity ; " \
+      "prov:generatedAtTime ?mintedAt .",
     ArtsdataSourcesRule::CONVENTION,
     "This describes what the CORE graph is validated against, not every triple in it: entities can carry " \
       "properties that are not listed."
